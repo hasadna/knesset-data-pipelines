@@ -548,6 +548,9 @@ def run_dpp_shell():
 
 
 def get_pipeline_schedule(pipeline_id, pipeline):
+    # Keep party discipline manual until the vote-header feed and ID lookup are fixed.
+    if pipeline_id == 'people/mk-party-discipline-stats':
+        return False
     if pipeline.get('schedule'):
         return True
     for dependency in pipeline.get('dependencies', []):
