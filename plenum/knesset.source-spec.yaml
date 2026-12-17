@@ -53,6 +53,7 @@ kns_plmsessionitem:
     resource-name: kns_plmsessionitem
     service-name: api
     method-name: "KNS_PlmSessionItem"
+    bound-by-id: true
     fields:
       plmPlenumSessionID:
         source: "{name}"

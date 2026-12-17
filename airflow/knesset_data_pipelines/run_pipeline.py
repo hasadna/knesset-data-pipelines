@@ -258,8 +258,38 @@ def get_soup_handle_server_error(first_url, processed_entry_ids=None, **kwargs):
     raise Exception(f'failed to find successful response starting from url {first_url}')
 
 
+class ODataRowCountMismatch(ValueError):
+    pass
+
+
+def get_odata_v4_page(url, params, timeout, proxies):
+    print(url)
+    status_code, content = get_response_content(url, params, timeout, proxies)
+    assert status_code == 200, f'unexpected status code: {status_code} for url {url}\n{content}'
+    try:
+        return json.loads(content)
+    except ValueError as e:
+        raise ValueError(f'failed to parse json response for url {url}\n{content}') from e
+
+
+def bound_odata_v4_scan(params):
+    # All validation passes must cover the same ID range, even when higher IDs arrive.
+    url = os.path.join(config.SERVICE_URLS_V4[params['service-name']], params['method-name'])
+    timeout = params.get('__timeout__', config.DEFAULT_REQUEST_TIMEOUT_SECONDS_V4)
+    page = get_odata_v4_page(f'{url}?$orderby=Id desc&$top=1&$select=Id', {}, timeout, None)
+    rows = page['value']
+    if rows:
+        max_id = rows[0]['Id']
+        if len(rows) != 1 or type(max_id) is not int:
+            raise ValueError(f'Invalid maximum ID response from {url}: {rows}')
+        print(f'Limiting {params["method-name"]} to Id <= {max_id} for this run')
+        return {**params, '$filter': f'Id le {max_id}'}
+    return params
+
+
 def add_dataservice_collection_resource_odata_v4(params, proxies, stats, limit_rows=None):
     url_base = os.path.join(config.SERVICE_URLS_V4[params['service-name']], params['method-name'])
+    params = params.copy()
     timeout = params.pop('__timeout__', config.DEFAULT_REQUEST_TIMEOUT_SECONDS_V4)
     odata_count = None
     skip = None
@@ -268,13 +298,7 @@ def add_dataservice_collection_resource_odata_v4(params, proxies, stats, limit_r
             url = f'{url_base}?$orderby=Id&$count=true'
         else:
             url = f'{url_base}?$orderby=Id&$skip={skip}'
-        print(url)
-        status_code, content = get_response_content(url, params, timeout, proxies)
-        assert status_code == 200, f'unexpected status code: {status_code} for url {url}\n{content}'
-        try:
-            res = json.loads(content)
-        except Exception as e:
-            raise Exception(f'failed to parse json response for url {url}\n{content}') from e
+        res = get_odata_v4_page(url, params, timeout, proxies)
         num_entries = 0
         for entry in (res if isinstance(res, list) else res['value']):
             stats['rows'] += 1
@@ -283,12 +307,13 @@ def add_dataservice_collection_resource_odata_v4(params, proxies, stats, limit_r
         skip = num_entries if skip is None else skip + num_entries
         if odata_count is None and isinstance(res, dict) and '@odata.count' in res:
             odata_count = res['@odata.count']
-            assert odata_count >= 0, f'invalid count: {odata_count} for url {url}\n{content}'
+            assert odata_count >= 0, f'invalid count: {odata_count} for url {url}'
         if num_entries == 0:
             break
         if limit_rows and stats['rows'] >= limit_rows:
             break
-    assert limit_rows or odata_count is None or stats['rows'] == odata_count, f'invalid rows count: {stats["rows"]} != {odata_count} for url {url}'
+    if not limit_rows and odata_count is not None and stats['rows'] != odata_count:
+        raise ODataRowCountMismatch(f'invalid rows count: {stats["rows"]} != {odata_count} for url {url}')
 
 
 def add_dataservice_collection_resource(params, proxies=None, stats=None, limit_rows=None, stop_on_throttled_error=False, start_url=None, load_from=None):
@@ -404,6 +429,7 @@ def get_schema_set_type_kwargs(dataservice_params):
 def validate_items_iterator(iterator_func, stats, num_validations=2, max_iterations=5):
     print(f'Starting validate_items_iterator (num_validations={num_validations}, max_iterations={max_iterations})')
     ok, last_keys = False, None
+    remaining_validations = num_validations
     with tempfile.TemporaryDirectory() as tmpdir:
         filename = os.path.join(tmpdir, 'pickle')
         for i in range(max_iterations):
@@ -411,23 +437,31 @@ def validate_items_iterator(iterator_func, stats, num_validations=2, max_iterati
             print(f'validate_items_iterator iteration #{i+1}')
             if i > 0:
                 os.unlink(filename)
-            with open(filename, 'wb') as f:
-                pickler = pickle.Pickler(f)
-                cur_keys = set()
-                for data in iterator_func():
-                    pickler.dump(data['row'])
-                    key = data['key']
-                    if key in cur_keys:
-                        print(f'WARNING: duplicate key {key}')
-                    else:
-                        cur_keys.add(key)
+            try:
+                with open(filename, 'wb') as f:
+                    pickler = pickle.Pickler(f)
+                    cur_keys = set()
+                    for data in iterator_func():
+                        pickler.dump(data['row'])
+                        key = data['key']
+                        if key in cur_keys:
+                            print(f'WARNING: duplicate key {key}')
+                        else:
+                            cur_keys.add(key)
+            except ODataRowCountMismatch as e:
+                if i + 1 == max_iterations:
+                    raise
+                print(f'Discarding incomplete scan: {e}')
+                last_keys = None
+                remaining_validations = num_validations
+                continue
             if last_keys is not None:
                 if cur_keys == last_keys:
-                    num_validations -= 1
-                    print(f'Validated, remaining validations: {num_validations}')
+                    remaining_validations -= 1
+                    print(f'Validated, remaining validations: {remaining_validations}')
                 else:
                     print(f'Validation failed, diff: {cur_keys.symmetric_difference(last_keys)}')
-            if num_validations <= 0:
+            if remaining_validations <= 0:
                 ok = True
                 break
             last_keys = cur_keys
@@ -452,6 +486,9 @@ def _run_pipeline(table_name, storage_url, pipeline_id, storage_path, dataservic
     print(f'pipeline_id: {pipeline_id}\nstorage_url: {storage_url}\nstorage_path: {storage_path}\ntable_name: {table_name}')
     stats = defaultdict(int)
     temp_table_name = f'__temp__{table_name}'
+    dataservice_params = dataservice_params.copy()
+    if dataservice_params.pop('bound-by-id', False):
+        dataservice_params = bound_odata_v4_scan(dataservice_params)
     rows_iterator = validate_items_iterator(
         functools.partial(
             add_dataservice_collection_resource,
