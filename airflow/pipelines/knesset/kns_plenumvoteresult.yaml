@@ -3,6 +3,7 @@ pipeline-type: knesset dataservice
 dataservice-parameters:
   service-name: api
   method-name: "KNS_PlenumVoteResult"
+  bound-by-id: true
   fields:
     Id:
       source: "{name}"

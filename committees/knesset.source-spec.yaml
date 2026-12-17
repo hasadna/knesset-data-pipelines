@@ -146,6 +146,7 @@ kns_cmtsessionitem:
     resource-name: kns_cmtsessionitem
     service-name: api
     method-name: "KNS_CmtSessionItem"
+    bound-by-id: true
     fields:
       CmtSessionItemID:
         source: "{name}"
@@ -191,6 +192,7 @@ kns_documentcommitteesession_dataservice:
     resource-name: kns_documentcommitteesession
     service-name: api
     method-name: "KNS_DocumentCommitteeSession"
+    bound-by-id: true
     fields:
       DocumentCommitteeSessionID:
         source: "{name}"
