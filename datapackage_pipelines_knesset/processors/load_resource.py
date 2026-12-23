@@ -1,5 +1,6 @@
 from datapackage_pipelines.lib.load_resource import ResourceLoader
-import os, logging
+from datapackage_pipelines_knesset.common import get_knesset_data_url_or_path
+import os
 
 
 class KnessetResourceLoader(ResourceLoader):
@@ -10,21 +11,9 @@ class KnessetResourceLoader(ResourceLoader):
         if self.parameters.get('path'):
             path = self.parameters.pop('path')
             app = self.parameters.pop('app') if self.parameters.get('app') else 'pipelines'
-            if app == 'pipelines':
-                if os.environ.get('KNESSET_PIPELINES_DATA_PATH'):
-                    self.parameters['url'] = os.path.join(os.environ.get('KNESSET_PIPELINES_DATA_PATH', 'data'), path)
-                else:
-                    self.parameters['url'] = 'http://storage.googleapis.com/knesset-data-pipelines/data/{}'.format(path)
-            elif app == 'committees':
-                if os.environ.get('KNESSET_PIPELINES_DATA_PATH'):
-                    self.parameters['url'] = os.path.join(os.environ.get('KNESSET_PIPELINES_DATA_PATH'), 'committees/dist', path)
-                else:
-                    self.parameters['url'] = 'http://storage.googleapis.com/knesset-data-pipelines/data/committees-build/{}'.format(path)
-            elif app == 'people':
-                if os.environ.get('KNESSET_PIPELINES_DATA_PATH'):
-                    self.parameters['url'] = os.path.join(os.environ.get('KNESSET_PIPELINES_DATA_PATH'), 'people', path)
-                else:
-                    self.parameters['url'] = 'http://storage.googleapis.com/knesset-data-pipelines/data/people/{}'.format(path)
+            roots = {'pipelines': '', 'committees': 'committees/dist', 'people': 'people'}
+            if app in roots:
+                self.parameters['url'] = get_knesset_data_url_or_path(os.path.join(roots[app], path), use_data=True)
         # logging.info(self.parameters)
 
     def process_datapackage(self, dp_):

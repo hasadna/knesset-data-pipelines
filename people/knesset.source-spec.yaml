@@ -50,7 +50,6 @@ committee-meeting-attendees:
   - run: knesset.dump_to_path
     parameters:
       out-path: ../data/people/committees/meeting-attendees
-      storage-url: http://storage.googleapis.com/knesset-data-pipelines/data/people/committees/meeting-attendees
   - run: knesset.dump_to_sql
     parameters:
       tables:
@@ -96,7 +95,6 @@ committee-meeting-speaker-stats:
   - run: knesset.dump_to_path
     parameters:
       out-path: ../data/people/committees/meeting-speaker-stats
-      storage-url: http://storage.googleapis.com/knesset-data-pipelines/data/people/committees/meeting-speaker-stats
   - run: knesset.dump_to_sql
     parameters:
       tables:
@@ -141,7 +139,6 @@ committee-meeting-attendees-mks-stats:
   - run: knesset.dump_to_path
     parameters:
       out-path: ../data/people/committees/committee-meeting-attendees-mks-stats
-      storage-url: http://storage.googleapis.com/knesset-data-pipelines/data/people/committees/committee-meeting-attendees-mks-stats
   - run: knesset.dump_to_sql
     parameters:
       tables:
@@ -172,10 +169,6 @@ committee-meeting-attendees-mks-full-stats:
       tables:
         people_committees_meeting_attendees_mks_full_stats:
           resource-name: meeting_attendees_mks_full_stats
-  - run: knesset.sync
-    parameters:
-      source: ../data/people/committees/meeting_attendees_mks_full_stats/
-      target: gs://knesset-data-pipelines/data/people/committees/meeting_attendees_mks_full_stats/
 
 plenum-session-voters:
   dependencies:
@@ -196,7 +189,6 @@ plenum-session-voters:
   - run: knesset.dump_to_path
     parameters:
       out-path: ../data/people/plenum/session_voters
-      storage-url: http://storage.googleapis.com/knesset-data-pipelines/data/people/plenum/session_voters
   - run: knesset.dump_to_sql
     parameters:
       tables:
@@ -226,10 +218,6 @@ plenum-session-voters-stats:
       tables:
         people_plenum_session_voters_stats:
           resource-name: plenum_session_voters_stats
-  - run: knesset.sync
-    parameters:
-      source: ../data/people/plenum/session_voters_stats/
-      target: gs://knesset-data-pipelines/data/people/plenum/session_voters_stats/
 
 mk-voted-against-majority:
   # description: for each vote - collect mks that voted against party majority
@@ -266,7 +254,6 @@ mk-voted-against-majority:
   - run: knesset.dump_to_path
     parameters:
       out-path: ../data/people/mk_voted_against_majority
-      storage-url: http://storage.googleapis.com/knesset-data-pipelines/data/people/mk_voted_against_majority
   - run: knesset.dump_to_sql
     parameters:
       tables:
@@ -296,10 +283,6 @@ mk-party-discipline-stats:
       tables:
         people_mk_party_discipline_stats:
           resource-name: mk_party_discipline_stats
-  - run: knesset.sync
-    parameters:
-      source: ../data/people/mk_party_discipline_stats/
-      target: gs://knesset-data-pipelines/data/people/mk_party_discipline_stats/
 
 mk-party-discipline-reports:
   dependencies:
@@ -348,7 +331,6 @@ mk-party-discipline-reports:
   - run: knesset.dump_to_path
     parameters:
       out-path: ../data/people/mk_party_discipline_reports
-      storage-url: http://storage.googleapis.com/knesset-data-pipelines/data/people/mk_party_discipline_reports
   - run: knesset.dump_to_sql
     parameters:
       tables:
@@ -415,7 +397,3 @@ mk-party-discipline-reports-export:
             title: שם הסיעה
           vote_majority:
             title: כיצד הצביעה רוב הסיעה
-  - run: knesset.sync
-    parameters:
-      source: "../data/people/mk_party_discipline_reports/export"
-      target: "gs://knesset-data-pipelines/data/people/mk_party_discipline_reports/export"

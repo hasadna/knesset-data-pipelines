@@ -49,8 +49,8 @@ class ODataRowCountTests(unittest.TestCase):
                   'bound-by-id': True,
                   'fields': {'Id': {'source': '{name}', 'type': 'integer', 'primaryKey': True}}}
         with patch.object(run_pipeline, 'get_response_content', side_effect=feed.request):
-            run_pipeline._run_pipeline('test', '', 'knesset/test', directory, params,
-                                       None, 'votes', True, False, False)
+            run_pipeline._run_pipeline('test', 'knesset/test', directory, params,
+                                       None, 'votes', dump_to_path=True, dump_to_db=False)
 
     def read_ids(self, directory):
         with (Path(directory) / 'votes.csv').open() as f:

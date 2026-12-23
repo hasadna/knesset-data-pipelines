@@ -36,6 +36,26 @@ uv run knesset-data-pipelines --help
 Depending on the specific command, you will probably need to run dependant pipelines or download some packages or
 data to the database.
 
+## Pipeline outputs
+
+The scheduled dataservice tasks and `knesset-data-pipelines run` write a CSV and
+`datapackage.json` under `KNESSET_PIPELINES_DATA_PATH` and refresh PostgreSQL.
+Pass `--dump-to-path` or `--dump-to-db` to select just one output. An empty
+feed clears the selected outputs. The former `--dump-to-storage` option has
+been removed. These tasks require no Google Cloud credentials.
+
+`run-all` writes files only. It skips local packages whose descriptor was
+updated within the last 24 hours. Legacy DPP pods read the same files under
+`/pipelines/data` that the scheduler writes under `/data`. Keep both mounts
+on the same volume. The separate Drive and Calendar tasks still use
+`GOOGLE_SERVICE_ACCOUNT_JSON`.
+
+Run the offline regression tests from this directory after `uv sync`.
+
+```
+uv run --locked python -m unittest discover -s tests -b
+```
+
 ## Local Airflow Development
 
 Use the following steps only if you need to check some Airflow specific functionality, most of the times it won't

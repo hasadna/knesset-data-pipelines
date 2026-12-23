@@ -6,6 +6,17 @@ We are in the process of migrating to airflow, see [airflow/README.md](airflow/R
 
 Uses the [datapackage pipelines](https://github.com/frictionlessdata/datapackage-pipelines) and [DataFlows](https://github.com/datahq/dataflows) frameworks.
 
+## Reading pipeline data
+
+Current packages are served from the [public data directory](https://production.oknesset.org/pipelines/data/).
+For local data, set `KNESSET_PIPELINES_DATA_PATH` to the directory containing
+the package folders. The legacy URL loaders use the public directory when
+downloading data. The scheduled pipelines no longer mirror outputs to Cloud Storage.
+
+The optional `gsutil_cp_data.sh` and `committees/gcs_list_files.py` tools require
+an explicit source bucket in `KNESSET_DATA_PIPELINES_BUCKET`. They are independent
+of [scheduled pipeline outputs](airflow/README.md#pipeline-outputs).
+
 ## Quickstart for data science
 
 Follow this method to get started quickly with exploration, processing and testing of the knesset data.

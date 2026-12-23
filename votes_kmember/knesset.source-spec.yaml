@@ -2,6 +2,9 @@ join_votes_shadow_mk:
   description: join the votes sessions, the votes themselves, and the voters
   schedule:
     crontab: "10 1 * * *"
+  dependencies:
+  - pipeline: ./votes/vote_rslts_kmmbr_shadow
+  - datapackage: data/votes/vote_rslts_kmmbr_shadow/datapackage.json
   pipeline:
   - run: knesset.load_large_csv_resource
     parameters:
@@ -11,7 +14,7 @@ join_votes_shadow_mk:
     parameters: {src: mk_individual_positions, dst: mk_individual}
   - run: load_resource
     parameters:
-      url: https://storage.googleapis.com/knesset-data-pipelines/data/votes/vote_rslts_kmmbr_shadow/datapackage.json
+      url: ../data/votes/vote_rslts_kmmbr_shadow/datapackage.json
       resource: vote_rslts_kmmbr_shadow
 
   - run: join_members_votes

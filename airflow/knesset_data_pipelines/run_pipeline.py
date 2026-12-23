@@ -19,7 +19,6 @@ import functools
 import requests
 import dataflows as DF
 from ruamel import yaml
-import google.cloud.storage
 from bs4 import BeautifulSoup
 from bs4.builder import XMLParsedAsHTMLWarning
 
@@ -66,8 +65,6 @@ def get_pipeline_spec(pipeline_id):
 def get_pipeline_params(pipeline_name, pipeline):
     assert pipeline.get('pipeline-type') == 'knesset dataservice', f'unknown pipeline-type: {pipeline.get("pipeline-type")}'
     pipeline_id = pipeline_name
-    storage_path = "data/{}/{}".format(pipeline['schemas-bucket'], pipeline_id)
-    storage_url = "http://storage.googleapis.com/knesset-data-pipelines/{}".format(storage_path)
     storage_abspath = os.path.join(config.KNESSET_PIPELINES_DATA_PATH, pipeline['schemas-bucket'], pipeline_id)
     assert 'dependencies' not in pipeline, 'pipeline dependencies are not supported'
     assert 'pre-steps' not in pipeline, 'pipeline pre-steps are not supported'
@@ -77,28 +74,16 @@ def get_pipeline_params(pipeline_name, pipeline):
     assert 'additional-steps' not in pipeline, 'additional-steps is not supported'
     assert 'additional-sql-tables' not in pipeline, 'additional-sql-tables is not supported'
     table_name = '{}_{}'.format(pipeline['schemas-bucket'], pipeline_id.replace('-', '_'))
-    return pipeline["dataservice-parameters"], storage_url, storage_abspath, table_name
-    # resource_name = pipeline_id
-    # tables = {table_name: pipeline_id}
-    # tables = {table_name: {'resource-name': resource_name, 'mode': 'rewrite'} for table_name, resource_name in tables.items()}
-    # return [
-    #     ('..datapackage_pipelines_knesset.dataservice.processors.add_dataservice_collection_resource', pipeline["dataservice-parameters"]),
-    #     ('..datapackage_pipelines_knesset.common.processors.throttle', {'rows-per-page': 50, 'resource': resource_name}),
-    #     ('knesset.dump_to_path', {'storage-url': storage_url, 'out-path': '../{}'.format(storage_path)}),
-    #     ('knesset.dump_to_sql', {'engine': 'env://DPP_DB_ENGINE', 'tables': tables}),
-    # ]
+    return pipeline["dataservice-parameters"], storage_abspath, table_name
 
 
 def try_get_pipeline_params(pipeline_name, pipeline):
-    error = False
-    dataservice_params, storage_url, storage_path, table_name = None, None, None, None
     try:
-        dataservice_params, storage_url, storage_path, table_name = get_pipeline_params(pipeline_name, pipeline)
+        return False, *get_pipeline_params(pipeline_name, pipeline)
     except Exception as e:
         if str(e) not in UNSUPPORTED_PIPELINE_PARAMS_ERRORS:
             raise
-        error = True
-    return error, dataservice_params, storage_url, storage_path, table_name
+        return True, None, None, None
 
 
 def compose_url_get(url, params=None):
@@ -219,6 +204,10 @@ def get_row_from_entry(params, entry, v4=False):
 
 def get_key_row_from_entry(params, entry, v4=False):
     row = get_row_from_entry(params, entry, v4)
+    return get_key_row(params, row)
+
+
+def get_key_row(params, row):
     primary_keys = set()
     for field_name, field in params['fields'].items():
         if field.get('primaryKey'):
@@ -328,7 +317,7 @@ def add_dataservice_collection_resource(params, proxies=None, stats=None, limit_
         for res in DF.Flow(DF.load(os.path.join(load_from, 'datapackage.json'))).datastream().res_iter.get_iterator():
             for row in res:
                 stats['rows'] += 1
-                yield row
+                yield get_key_row(params, row)
         pprint(dict(stats))
     if start_url:
         next_url = start_url
@@ -392,29 +381,6 @@ def add_dataservice_collection_resource(params, proxies=None, stats=None, limit_
             next_url = None
 
 
-def upload_to_storage(source_path, target_url, pipeline_name, delete=False):
-    if delete:
-        assert source_path is None
-        print(f'deleting {target_url} from storage')
-    else:
-        print(f'uploading {source_path} to {target_url}')
-    assert target_url.startswith('http://storage.googleapis.com/knesset-data-pipelines/')
-    target_path = target_url.replace('http://storage.googleapis.com/knesset-data-pipelines/', '')
-    bucket_name = 'knesset-data-pipelines'
-    storage_client = google.cloud.storage.Client()
-    bucket = storage_client.bucket(bucket_name)
-    for filename in ('datapackage.json', f'{pipeline_name}.csv'):
-        if delete:
-            blob = bucket.blob(os.path.join(target_path, filename))
-            if blob.exists():
-                blob.delete()
-        else:
-            filepath = os.path.join(source_path, filename)
-            assert os.path.exists(filepath), f'file not found: {filepath}'
-            blob = bucket.blob(os.path.join(target_path, filename))
-            blob.upload_from_filename(filepath)
-
-
 def get_schema_set_type_kwargs(dataservice_params):
     res = []
     for fieldname, field in dataservice_params['fields'].items():
@@ -476,14 +442,12 @@ def validate_items_iterator(iterator_func, stats, num_validations=2, max_iterati
                     break
 
 
-def _run_pipeline(table_name, storage_url, pipeline_id, storage_path, dataservice_params, limit_rows, pipeline_name, dump_to_path, dump_to_db, dump_to_storage,
+def _run_pipeline(table_name, pipeline_id, storage_path, dataservice_params, limit_rows, pipeline_name, dump_to_path, dump_to_db,
                   stop_on_throttled_error=False, start_url=None, load_from=None):
     if stop_on_throttled_error:
         assert not dump_to_db, 'stop_on_throttled_error is not supported with dump_to_db'
-        assert not dump_to_storage, 'stop_on_throttled_error is not supported with dump_to_storage'
     table_name = f'{table_name}{config.KNESSET_DATA_OUTPUT_SUFFIX}'
-    storage_url = f'{storage_url}{config.KNESSET_DATA_OUTPUT_SUFFIX}'
-    print(f'pipeline_id: {pipeline_id}\nstorage_url: {storage_url}\nstorage_path: {storage_path}\ntable_name: {table_name}')
+    print(f'pipeline_id: {pipeline_id}\nstorage_path: {storage_path}\ntable_name: {table_name}')
     stats = defaultdict(int)
     temp_table_name = f'__temp__{table_name}'
     dataservice_params = dataservice_params.copy()
@@ -498,6 +462,7 @@ def _run_pipeline(table_name, storage_url, pipeline_id, storage_path, dataservic
         stats,
     )
     first_row = next(rows_iterator, None)
+    alias_table_name = dataservice_params['method-name'] if dataservice_params.get('service-name') == 'api' else None
     if first_row is not None:
         DF.Flow(
             itertools.chain([first_row], rows_iterator),
@@ -515,7 +480,6 @@ def _run_pipeline(table_name, storage_url, pipeline_id, storage_path, dataservic
               ] if dump_to_db else []),
         ).process()
         if dump_to_db:
-            alias_table_name = dataservice_params['method-name'] if dataservice_params.get("service-name") == "api" else None
             with db.get_db_engine().connect() as conn:
                 with conn.begin():
                     sql = []
@@ -524,7 +488,6 @@ def _run_pipeline(table_name, storage_url, pipeline_id, storage_path, dataservic
                     sql.append(f'drop table if exists {table_name};')
                     sql.append(f'alter table {temp_table_name} rename to {table_name};')
                     if alias_table_name:
-                        alias_table_name = dataservice_params['method-name']
                         sql.append(f'create view "{alias_table_name}" as select')
                         for i, field_name in enumerate(dataservice_params['fields']):
                             alias_field_name = field_name
@@ -535,16 +498,15 @@ def _run_pipeline(table_name, storage_url, pipeline_id, storage_path, dataservic
                             sql.append(f'"{field_name}" as "{alias_field_name}"')
                         sql.append(f'from {table_name};')
                     conn.execute("\n".join(sql))
-        if dump_to_storage:
-            upload_to_storage(storage_path, storage_url, pipeline_name)
     else:
         print('no data found for the pipeline, removing old data if exists')
-        shutil.rmtree(storage_path, ignore_errors=True)
+        if dump_to_path:
+            shutil.rmtree(storage_path, ignore_errors=True)
         if dump_to_db:
-            with db.get_db_engine().connect() as conn:
+            with db.get_db_engine().begin() as conn:
+                if alias_table_name:
+                    conn.execute(f'drop view if exists "{alias_table_name}";')
                 conn.execute(f'drop table if exists {table_name};')
-        if dump_to_storage:
-            upload_to_storage(None, storage_url, pipeline_name, delete=True)
     pprint(dict(stats))
     if stop_on_throttled_error:
         for key in stats.keys():
@@ -553,18 +515,17 @@ def _run_pipeline(table_name, storage_url, pipeline_id, storage_path, dataservic
     return None
 
 
-def main(pipeline_id, limit_rows=None, dump_to_db=None, dump_to_path=None, dump_to_storage=None):
-    if not dump_to_db and not dump_to_path and not dump_to_storage:
-        dump_to_db, dump_to_path, dump_to_storage = True, True, True
-    if dump_to_storage:
-        dump_to_path = True
+def main(pipeline_id, limit_rows=None, dump_to_db=False, dump_to_path=False):
+    if not dump_to_db and not dump_to_path:
+        dump_to_db, dump_to_path = True, True
     limit_rows = int(limit_rows) if limit_rows else None
     pipeline_name, pipeline = get_pipeline_spec(pipeline_id)
-    error, dataservice_params, storage_url, storage_path, table_name = try_get_pipeline_params(pipeline_name, pipeline)
+    error, dataservice_params, storage_path, table_name = try_get_pipeline_params(pipeline_name, pipeline)
     if error:
         _run_pipeline_docker(pipeline_id)
     else:
-        _run_pipeline(table_name, storage_url, pipeline_id, storage_path, dataservice_params, limit_rows, pipeline_name, dump_to_path, dump_to_db, dump_to_storage)
+        _run_pipeline(table_name, pipeline_id, storage_path, dataservice_params, limit_rows, pipeline_name,
+                      dump_to_path=dump_to_path, dump_to_db=dump_to_db)
 
 
 def _run_pipeline_docker(pipeline_id):
@@ -617,6 +578,8 @@ def _iterate_pipelines(filter_pipeline_ids=None):
         pipeline_path, pipeline_name = pipeline_yaml.split('/')[-2:]
         pipeline_name = pipeline_name.replace('.yaml', '')
         pipeline_id = f'{pipeline_path}/{pipeline_name}'
+        if filter_pipeline_ids and pipeline_id not in filter_pipeline_ids:
+            continue
         with open(pipeline_yaml) as f:
             pipeline = post_process_airflow_pipeline(pipeline_path, pipeline_name, yaml.safe_load(f))
         yield pipeline_id, pipeline_name, pipeline
@@ -627,9 +590,10 @@ def list_pipelines(full=False, filter_pipeline_ids=None, all_=False, with_depend
         assert not full, 'full and all_ are mutually exclusive'
     if with_dependencies:
         assert all_, 'with_dependencies is only supported with all_'
-    filter_pipeline_ids = filter_pipeline_ids.split(',') if filter_pipeline_ids else None
+    if filter_pipeline_ids:
+        filter_pipeline_ids = [p.strip() for p in filter_pipeline_ids.split(',') if p.strip()]
     for pipeline_id, pipeline_name, pipeline in _iterate_pipelines(filter_pipeline_ids):
-        error, dataservice_params, storage_url, storage_path, table_name = try_get_pipeline_params(pipeline_name, pipeline)
+        error, dataservice_params, storage_path, table_name = try_get_pipeline_params(pipeline_name, pipeline)
         if all_:
             if with_dependencies:
                 yield error, pipeline_id, get_pipeline_dependencies(pipeline), get_pipeline_schedule(pipeline_id, pipeline)
@@ -641,7 +605,6 @@ def list_pipelines(full=False, filter_pipeline_ids=None, all_=False, with_depend
                     'pipeline_id': pipeline_id,
                     'pipeline_name': pipeline_name,
                     'dataservice_params': dataservice_params,
-                    'storage_url': storage_url,
                     'storage_path': storage_path,
                     'table_name': table_name,
                 }
@@ -658,18 +621,6 @@ def get_pipeline_dependencies(pipeline):
 
 
 def run_all(filter_pipeline_ids=None):
-    if filter_pipeline_ids:
-        filter_pipeline_ids = [p.strip() for p in filter_pipeline_ids.split(',') if p.strip()]
-    all_pipelines = list(list_pipelines(full=True, filter_pipeline_ids=filter_pipeline_ids))
-    bucket_name = 'knesset-data-pipelines'
-    storage_client = google.cloud.storage.Client()
-    bucket = storage_client.bucket(bucket_name)
-    for pipeline in all_pipelines:
-        datapackage_json_url = os.path.join(pipeline['storage_url'].replace('http://', 'https://'), 'datapackage.json')
-        datapackage = requests.get(datapackage_json_url).json()
-        pipeline['old_package_hash'] = datapackage['hash']
-        pipeline['old_package_created'] = bucket.get_blob(datapackage_json_url.replace('https://storage.googleapis.com/knesset-data-pipelines/', '')).time_created
-        pipeline['hours_since_last_update'] = (datetime.datetime.now(datetime.timezone.utc) - pipeline['old_package_created']).total_seconds() / 60 / 60
     temp_pipeline_path = os.path.join(config.KNESSET_PIPELINES_DATA_PATH, '__airflow_temp_pipeline')
     temp_pipeline_status_json_filename = os.path.join(temp_pipeline_path, 'status.json')
     if os.path.exists(temp_pipeline_status_json_filename):
@@ -679,12 +630,20 @@ def run_all(filter_pipeline_ids=None):
         old_temp_pipeline_status = None
     if old_temp_pipeline_status is not None:
         print(f'old_temp_pipeline_status: {old_temp_pipeline_status}')
-    for pipeline in all_pipelines:
+    for pipeline in list_pipelines(full=True, filter_pipeline_ids=filter_pipeline_ids):
         if old_temp_pipeline_status and old_temp_pipeline_status['pipeline_id'] != pipeline['pipeline_id']:
             print(f'skipping pipeline {pipeline["pipeline_id"]} because we are waiting to continue previously started pipeline {old_temp_pipeline_status["pipeline_id"]}')
             continue
-        if pipeline['hours_since_last_update'] <= 24:
-            print(f'skipping pipeline {pipeline["pipeline_id"]} because it was updated {pipeline["hours_since_last_update"]} hours ago')
+        descriptor = os.path.join(pipeline['storage_path'], 'datapackage.json')
+        if not old_temp_pipeline_status and os.path.isfile(descriptor) and time.time() - os.path.getmtime(descriptor) <= 86400:
+            print(f'skipping pipeline {pipeline["pipeline_id"]} because it was updated within the past day')
+            continue
+        # OData v4 scans cannot be resumed from a next-page URL.
+        if pipeline['dataservice_params'].get('odata-v4', True):
+            main(pipeline['pipeline_id'], dump_to_path=True)
+            if old_temp_pipeline_status:
+                shutil.rmtree(temp_pipeline_path)
+                old_temp_pipeline_status = None
             continue
         if old_temp_pipeline_status:
             print(f'continuing pipeline {pipeline["pipeline_id"]} from previous run')
@@ -703,18 +662,22 @@ def run_all(filter_pipeline_ids=None):
                 'start_datetime': start_datetime.isoformat(),
                 'start_url': start_url,
             }, f)
-        with tempfile.TemporaryDirectory() as tmpdir:
+        if not os.path.isfile(os.path.join(temp_pipeline_path, 'datapackage.json')):
+            start_url = None
+        with tempfile.TemporaryDirectory(dir=config.KNESSET_PIPELINES_DATA_PATH) as tmpdir:
             stopped_next_url = _run_pipeline(
-                table_name=None, storage_url=None, pipeline_id=pipeline['pipeline_id'],
+                table_name=pipeline['table_name'], pipeline_id=pipeline['pipeline_id'],
                 storage_path=tmpdir, dataservice_params=pipeline['dataservice_params'],
                 limit_rows=None, pipeline_name=pipeline['pipeline_name'],
-                dump_to_path=True, dump_to_db=False, dump_to_storage=False,
-                stop_on_throttled_error=True, start_url=start_url if os.path.exists(os.path.join(temp_pipeline_path, 'datapackage.json')) else None,
-                load_from=temp_pipeline_path if start_url and os.path.exists(os.path.join(temp_pipeline_path, 'datapackage.json')) else None
+                dump_to_path=True, dump_to_db=False,
+                stop_on_throttled_error=True, start_url=start_url,
+                load_from=temp_pipeline_path if start_url else None,
             )
-            for filename in os.listdir(tmpdir):
-                os.unlink(os.path.join(temp_pipeline_path, filename))
-                shutil.move(os.path.join(tmpdir, filename), os.path.join(temp_pipeline_path, filename))
+            if os.path.isfile(os.path.join(tmpdir, 'datapackage.json')):
+                destination = temp_pipeline_path if stopped_next_url else pipeline['storage_path']
+                os.makedirs(destination, exist_ok=True)
+                for filename in (f"{pipeline['pipeline_name']}.csv", 'datapackage.json'):
+                    os.replace(os.path.join(tmpdir, filename), os.path.join(destination, filename))
         if stopped_next_url:
             print(f'pipeline stopped on url {stopped_next_url}, can continue on next run')
             with open(temp_pipeline_status_json_filename, 'w') as f:

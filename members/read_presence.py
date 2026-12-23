@@ -1,6 +1,6 @@
 from datapackage_pipelines.wrapper import ingest, spew
 from datapackage_pipelines.utilities.resources import PROP_STREAMING
-import datetime, requests
+import datetime, os, requests
 
 
 parameters, datapackage, resources = ingest()
@@ -29,11 +29,16 @@ def flush_day(current_day):
 
 
 def get_presence_lines():
-    for line in requests.get(parameters["presence-oknesset-url"], stream=True).iter_lines(decode_unicode=True):
-        yield line
+    history_path = parameters.get('presence-oknesset-path')
+    if history_path and os.path.isfile(history_path):
+        with open(history_path) as f:
+            yield from f
+    else:
+        with requests.get(parameters['presence-oknesset-url'], stream=True) as response:
+            response.raise_for_status()
+            yield from response.iter_lines(decode_unicode=True)
     with open(parameters['presence-path']) as f:
-        for line in f:
-            yield line
+        yield from f
 
 
 def get_presence_resource():

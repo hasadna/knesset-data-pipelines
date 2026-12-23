@@ -10,6 +10,8 @@ if os.environ.get("LOAD_FROM_RESOURCE"):
     KnessetResourceLoader(url='../data/committees/gcs_list_files/datapackage.json',
                           resource='files')()
     exit()
+elif not os.environ.get("KNESSET_DATA_PIPELINES_BUCKET"):
+    raise Exception("Set KNESSET_DATA_PIPELINES_BUCKET to the source bucket for the file listing")
 elif not os.environ.get("GOOGLE_APPLICATION_CREDENTIALS") or not os.path.exists(os.environ["GOOGLE_APPLICATION_CREDENTIALS"]):
     raise Exception("integration with google storage is required, environment variable GOOGLE_APPLICATION_CREDENTIALS must point to a google credentials json file")
 
@@ -61,7 +63,7 @@ def get_row(blob, file_type, **kwargs):
 def get_resource():
     logging.info("Listing all existing blobs from google storage")
     storage_client = storage.Client()
-    storage_bucket = storage_client.bucket(os.environ.get("KNESSET_DATA_PIPELINES_BUCKET", "knesset-data-pipelines"))
+    storage_bucket = storage_client.bucket(os.environ["KNESSET_DATA_PIPELINES_BUCKET"])
     prefix = "data/committees/"
     if parameters.get('type') == 'document':
         prefix += 'download_document_committee_session/files/'

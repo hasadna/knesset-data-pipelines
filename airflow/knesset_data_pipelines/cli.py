@@ -28,9 +28,8 @@ for module_name, function_name in [
 @click.option('--limit-rows')
 @click.option('--dump-to-db', is_flag=True)
 @click.option('--dump-to-path', is_flag=True)
-@click.option('--dump-to-storage', is_flag=True)
 def run(**kwargs):
-    """Run a single pipeline based on the old dpp pipeline id, e.g. 'bills/kns_bill'"""
+    """Run one pipeline, e.g. 'bills/kns_bill'. Dataservice runs default to both files and SQL."""
     from .run_pipeline import main
     main(**kwargs)
 

@@ -7,13 +7,12 @@ class StorageDumper(PathDumper):
     def initialize(self, params):
         params['pretty-descriptor'] = True
         super(StorageDumper, self).initialize(params)
+        self.sync_paths = {}
         if os.environ.get('DUMP_TO_STORAGE'):
-            storage_url = params.get('storage-url')
-            if not storage_url and self.out_path.startswith('../data/'):
-                storage_url = self.out_path.replace('../data/', 'http://storage.googleapis.com/knesset-data-pipelines/data/')
-            assert storage_url
-            self.sync_paths = {self.out_path: storage_url}
-            self.sync_paths.update(**params.get('additional-paths', {}))
+            # A local output path never implies a cloud destination.
+            if params.get('storage-url'):
+                self.sync_paths[self.out_path] = params['storage-url']
+            self.sync_paths.update(params.get('additional-paths', {}))
             for path, url in self.sync_paths.items():
                 assert url.startswith('http://storage.googleapis.com/')
                 assert path
@@ -23,7 +22,7 @@ class StorageDumper(PathDumper):
 
     def finalize(self):
         super(StorageDumper, self).finalize()
-        if os.environ.get('DUMP_TO_STORAGE'):
+        if self.sync_paths:
             logging.getLogger().setLevel(logging.INFO)
             for path, url in self.sync_paths.items():
                 url = url.replace('http://storage.googleapis.com/', 'gs://')

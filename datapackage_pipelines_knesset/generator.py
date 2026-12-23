@@ -2,6 +2,7 @@ from datapackage_pipelines.generators import GeneratorBase, steps
 from copy import deepcopy
 import logging, os, requests, codecs, uuid, datetime
 from datapackage_pipelines_metrics import append_metrics
+from datapackage_pipelines_knesset.common import PUBLIC_DATA_URL, get_knesset_data_url_or_path
 
 
 __escape_decoder = codecs.getdecoder('unicode_escape')
@@ -35,7 +36,6 @@ def parse_dotenv(dotenv):
 
 
 class Generator(GeneratorBase):
-    latest_sync_url = None
 
     @classmethod
     def get_schema(cls):
@@ -72,18 +72,15 @@ class Generator(GeneratorBase):
                 url = None
                 out_path = None
                 for step in pipeline['pipeline']:
-                    if step.get('run') == 'knesset.dump_to_path':
-                        parameters = step.get('parameters', {})
-                        if parameters.get('storage-url') and parameters.get('out-path'):
-                            url, out_path = parameters['storage-url'], parameters['out-path']
-                if not url or not out_path:
-                    for step in pipeline['pipeline']:
-                        if step.get('run') == 'dump.to_path':
-                            parameters = step.get('parameters', {})
-                            if parameters.get('out-path') and parameters.get('out-path').startswith('../../data/committees/dist/'):
-                                out_path = parameters['out-path']
-                                rel_path = parameters['out-path'].replace('../../data/committees/dist/', '')
-                                url = 'https://production.oknesset.org/pipelines/data/committees/dist/{}'.format(rel_path)
+                    parameters = step.get('parameters', {})
+                    path = parameters.get('out-path', '')
+                    if step.get('run') == 'knesset.dump_to_path' and path:
+                        if parameters.get('storage-url'):
+                            url, out_path = parameters['storage-url'], path
+                        elif path.startswith(('../data/', '../../data/')):
+                            url, out_path = PUBLIC_DATA_URL + path.split('/data/', 1)[1], path
+                    elif step.get('run') == 'dump.to_path' and path.startswith('../../data/committees/dist/'):
+                        url, out_path = PUBLIC_DATA_URL + path.split('/data/', 1)[1], path
                 if url and out_path:
                     pipeline['pipeline'] = [{'run': 'load_resource',
                                              'parameters': {'url': url + '/datapackage.json',
@@ -111,7 +108,6 @@ class Generator(GeneratorBase):
     @classmethod
     def get_knesset_dataservice_pipeline(cls, pipeline_id, pipeline, base):
         storage_path = "data/{}/{}".format(pipeline['schemas-bucket'], pipeline_id)
-        storage_url = "http://storage.googleapis.com/knesset-data-pipelines/{}".format(storage_path)
         if os.environ.get('KNESSET_PIPELINES_DATA_PATH'):
             storage_abspath = os.path.join(os.environ['KNESSET_PIPELINES_DATA_PATH'],
                                            pipeline['schemas-bucket'], pipeline_id)
@@ -119,10 +115,11 @@ class Generator(GeneratorBase):
             storage_abspath = None
         resource_name = pipeline_id
         pipeline_steps = []
+        source_url = '{}{}/{}/datapackage.json'.format(PUBLIC_DATA_URL, pipeline['schemas-bucket'], pipeline_id)
         if os.environ.get('KNESSET_LOAD_FROM_URL'):
             if 'dependencies' in pipeline:
                 del pipeline['dependencies']
-            pipeline_steps += [('load_resource', {"url": "{}/datapackage.json".format(storage_url),
+            pipeline_steps += [('load_resource', {"url": source_url,
                                                   "resource": '.*',
                                                   'log-progress-rows': 10000},
                                 True), ]
@@ -132,7 +129,7 @@ class Generator(GeneratorBase):
                                        pre_step.get('parameters', {}),
                                        pre_step.get('cache', False)))
             if os.environ.get("DATASERVICE_LOAD_FROM_URL"):
-                pipeline_steps += [('load_resource', {"url": "{}/datapackage.json".format(storage_url),
+                pipeline_steps += [('load_resource', {"url": source_url,
                                                       "resource": resource_name,
                                                       'log-progress-rows': 10000,
                                                       'limit-rows': pipeline['dataservice-parameters'].get('limit-rows')},
@@ -164,8 +161,7 @@ class Generator(GeneratorBase):
                 pipeline_steps.append((additional_step['run'],
                                        additional_step.get('parameters', {}),
                                        additional_step.get('cache', False)))
-        pipeline_steps += [('knesset.dump_to_path', {'storage-url': storage_url,
-                                                     'out-path': '../{}'.format(storage_path)},)]
+        pipeline_steps += [('knesset.dump_to_path', {'out-path': '../{}'.format(storage_path)})]
         dump_to_sql = 'knesset.dump_to_sql'
         table_name = '{}_{}'.format(pipeline['schemas-bucket'], pipeline_id.replace('-', '_'))
         tables = {table_name: pipeline_id}
@@ -184,29 +180,27 @@ class Generator(GeneratorBase):
 
     @classmethod
     def get_all_package_pipeline(cls, pipeline_id, pipeline, base):
-        assert pipeline['base-url'].startswith('https://storage.googleapis.com/knesset-data-pipelines/')
-        base_path = pipeline['base-url'].replace('https://storage.googleapis.com/knesset-data-pipelines/', '')
+        # Older combined-package specs encoded the local data path in a URL.
+        base_path = pipeline.get('base-path')
+        if not base_path:
+            base_path = 'data/' + pipeline['base-url'].split('/data/', 1)[1]
         pipeline_steps = []
         dependencies = []
         for resource in pipeline["resources"]:
-            pipeline_steps += [("load_resource", {"url": '../' + base_path + resource["name"] + "/datapackage.json",
+            package_path = os.path.join(base_path, resource["name"], "datapackage.json")
+            pipeline_steps += [("load_resource", {"url": '../' + package_path,
                                                   "resource": resource.get("resource", resource["name"])})]
-            dependencies.append({'datapackage': base_path + resource["name"] + "/datapackage.json"})
+            dependencies.append({'datapackage': package_path})
             if resource.get("resource"):
                 pipeline_steps += [("..rename_resource",
                                     {"src": resource["resource"], "dst": resource["name"]})]
             if resource.get('set_types'):
                 pipeline_steps += [("set_types",
                                     {"resources": resource["name"], "types": resource['set_types']})]
-        # pipeline_steps += [('dump.to_path',
-        #                     {'out-path': pipeline["out-path"]})]
         pipeline_steps += [('dump.to_zip',
                             {'out-file': pipeline["out-path"] + "/datapackage.zip",
                              'pretty-descriptor': True})]
-        storage_path = '{}all'.format(pipeline['base-url'].replace('https://storage.googleapis.com/knesset-data-pipelines/', ''))
-        storage_url = "http://storage.googleapis.com/knesset-data-pipelines/{}".format(storage_path)
-        pipeline_steps += [('knesset.dump_to_path', {'storage-url': storage_url,
-                                                     'out-path': '../{}'.format(storage_path)},)]
+        pipeline_steps += [('knesset.dump_to_path', {'out-path': pipeline["out-path"]})]
         yield os.path.join(base, pipeline_id), {'pipeline': steps(*pipeline_steps),
                                                 'schedule': {'crontab': '10 1 * * *'},
                                                 'dependencies': dependencies}
@@ -215,39 +209,39 @@ class Generator(GeneratorBase):
     def get_db_dump_pipeline(cls, pipeline_id, pipeline, base):
         pipeline_steps = [
             ("load_resource", {
-                "url": "https://storage.googleapis.com/knesset-data-pipelines/data/members/presence/datapackage.json",
+                "url": get_knesset_data_url_or_path("members/presence/datapackage.json", use_data=True),
                 "resource": "presence"
             }),
             ("load_resource", {
-                "url": "https://storage.googleapis.com/knesset-data-pipelines/data/knesset/kns_knessetdates/datapackage.json",
+                "url": get_knesset_data_url_or_path("knesset/kns_knessetdates/datapackage.json", use_data=True),
                 "resource": "kns_knessetdates"
             }),
             ("load_resource", {
-                "url": "https://storage.googleapis.com/knesset-data-pipelines/data/votes/view_vote_mk_individual/datapackage.json",
+                "url": get_knesset_data_url_or_path("votes/view_vote_mk_individual/datapackage.json", use_data=True),
                 "resource": "view_vote_mk_individual"
             }),
             ("load_resource", {
-                "url": "https://storage.googleapis.com/knesset-data-pipelines/data/votes/view_vote_rslts_hdr_approved/datapackage.json",
+                "url": get_knesset_data_url_or_path("votes/view_vote_rslts_hdr_approved/datapackage.json", use_data=True),
                 "resource": "view_vote_rslts_hdr_approved"
             }),
             ("load_resource", {
-                "url": "https://storage.googleapis.com/knesset-data-pipelines/data/votes/vote_result_type/datapackage.json",
+                "url": get_knesset_data_url_or_path("votes/vote_result_type/datapackage.json", use_data=True),
                 "resource": "vote_result_type"
             }),
             ("load_resource", {
-                "url": "https://storage.googleapis.com/knesset-data-pipelines/data/votes/vote_rslts_kmmbr_shadow/datapackage.json",
+                "url": get_knesset_data_url_or_path("votes/vote_rslts_kmmbr_shadow/datapackage.json", use_data=True),
                 "resource": "vote_rslts_kmmbr_shadow"
             }),
             ("load_resource", {
-                "url": "https://storage.googleapis.com/knesset-data-pipelines/data/committees/kns_committee/datapackage.json",
+                "url": get_knesset_data_url_or_path("committees/kns_committee/datapackage.json", use_data=True),
                 "resource": "kns_committee"
             }),
             ("load_resource", {
-                "url": "https://storage.googleapis.com/knesset-data-pipelines/data/people/members/joined-mks/datapackage.json",
+                "url": get_knesset_data_url_or_path("people/members/joined-mks/datapackage.json", use_data=True),
                 "resource": "mk_individual"
             }),
             ("load_resource", {
-                "url": "https://storage.googleapis.com/knesset-data-pipelines/data/people/committees/committee-meeting-attendees-mks-stats/datapackage.json",
+                "url": get_knesset_data_url_or_path("people/committees/committee-meeting-attendees-mks-stats/datapackage.json", use_data=True),
                 "resource": "mk_attendance"
             }),
             # remove positions and altnames because oknesset DB doesn't support jsonb

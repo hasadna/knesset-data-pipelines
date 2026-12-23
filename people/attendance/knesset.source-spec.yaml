@@ -72,7 +72,6 @@ committee-meetings:
   - run: knesset.dump_to_path
     parameters:
       out-path: ../../data/people/attendance/committee_meetings
-      storage-url: http://storage.googleapis.com/knesset-data-pipelines/data/people/attendance/committee_meetings
 
 
 committee-meetings-export:
@@ -118,10 +117,6 @@ committee-meetings-export:
             title: אחוז נוכחות
           attendance_percent_from_total:
             title: אחוז נוכחות מהמקסימום
-  - run: knesset.sync
-    parameters:
-      source: "../../data/people/attendance/committee_meetings/export"
-      target: "gs://knesset-data-pipelines/data/people/attendance/committee_meetings/export"
 
 
 plenum-votes:
@@ -189,7 +184,6 @@ plenum-votes:
   - run: knesset.dump_to_path
     parameters:
       out-path: ../../data/people/attendance/plenum_votes
-      storage-url: http://storage.googleapis.com/knesset-data-pipelines/data/people/attendance/plenum_votes
 
 
 govministries-managers:
@@ -204,7 +198,6 @@ govministries-managers:
   - run: knesset.dump_to_path
     parameters:
       out-path: ../../data/people/attendance/govministries_managers
-      storage-url: http://storage.googleapis.com/knesset-data-pipelines/data/people/attendance/govministries_managers
 
 
 committee-meetings-govministries:
@@ -236,4 +229,3 @@ committee-meetings-govministries:
   - run: knesset.dump_to_path
     parameters:
       out-path: ../../data/people/attendance/committee_meetings_govministries
-      storage-url: http://storage.googleapis.com/knesset-data-pipelines/data/people/attendance/committee_meetings_govministries

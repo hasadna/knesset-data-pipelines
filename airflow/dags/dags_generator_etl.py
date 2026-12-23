@@ -60,14 +60,12 @@ for params_error, pipeline_id, pipeline_dependencies, pipeline_schedule in list_
                 cmds=['/usr/local/bin/dpp'],
                 arguments=['run', '--verbose', '--no-use-cache', f'./{pipeline_id}'],
                 volumes=[
-                    k8s.V1Volume(name='k8s-ops', secret=k8s.V1SecretVolumeSource(secret_name='ops')),
                     k8s.V1Volume(
                         name='data',
                         persistent_volume_claim=k8s.V1PersistentVolumeClaimVolumeSource(claim_name='data2')
                     ),
                 ],
                 volume_mounts=[
-                    k8s.V1VolumeMount(name='k8s-ops', mount_path='/secret_service_key', sub_path='secret.json', read_only=True),
                     k8s.V1VolumeMount(name='data', mount_path='/pipelines/data', sub_path='data'),
                     k8s.V1VolumeMount(name='data', mount_path='/pipelines/dist', sub_path='dist'),
                 ],
@@ -76,9 +74,7 @@ for params_error, pipeline_id, pipeline_dependencies, pipeline_schedule in list_
                 ],
                 env_vars=[
                     k8s.V1EnvVar(name='DPP_DB_ENGINE', value_from=k8s.V1EnvVarSource(secret_key_ref=k8s.V1SecretKeySelector(name='publicdb', key='DPP_DB_ENGINE'))),
-                    k8s.V1EnvVar(name='DUMP_TO_STORAGE', value='1'),
                     k8s.V1EnvVar(name='DUMP_TO_SQL', value='1'),
-                    k8s.V1EnvVar(name='GOOGLE_APPLICATION_CREDENTIALS', value='/secret_service_key'),
                     k8s.V1EnvVar(name='DISABLE_MEMBER_PERCENTS', value='yes'),
                     k8s.V1EnvVar(name='TIKA_SERVER_ENDPOINT', value='http://tika:9998'),
                     k8s.V1EnvVar(name='NO_PROXY', value='tika'),

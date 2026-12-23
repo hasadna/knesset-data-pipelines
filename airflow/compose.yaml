@@ -28,6 +28,7 @@ services:
       - "8080:8080"
     volumes:
       - "airflow-home:/var/airflow"
+      - "..:/opt/knesset-data-pipelines:ro"
     depends_on:
       - airflow-db
 
@@ -42,12 +43,11 @@ services:
       AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "True"
       KNESSET_DATA_PIPELINES_AIRFLOW_INITIALIZE: "yes"
       KNESSET_DATA_PIPELINES_AIRFLOW_ADMIN_PASSWORD: "123456"
-      GOOGLE_CLOUD_PROJECT: "hasadna-oknesset"
     volumes:
       - "airflow-home:/var/airflow"
       - ".:/srv"
+      - "..:/opt/knesset-data-pipelines:ro"
       - "../data:/data"
-      - "~/.config/gcloud/:/root/.config/gcloud/"
     depends_on:
       - airflow-webserver
       - db

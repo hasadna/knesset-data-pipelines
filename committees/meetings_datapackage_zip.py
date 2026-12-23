@@ -2,6 +2,7 @@ from datapackage_pipelines.wrapper import ingest, spew
 import zipfile, logging, os
 from datapackage_pipelines_knesset.retry_get_response_content import get_retry_response_content
 from datapackage_pipelines_knesset.common.utils import temp_file
+from datapackage_pipelines_knesset.common import get_knesset_data_url_or_path
 
 
 parameters, datapackage, resources = ingest()
@@ -30,7 +31,7 @@ def get_resource():
             stats["num files"] += 1
             stats["total size bytes"] += row["parts_file_size"] if row["parts_file_size"] else 0
             if not dry_run:
-                content = get_retry_response_content("https://storage.googleapis.com/knesset-data-pipelines/{}".format(parts_file_name),
+                content = get_retry_response_content(get_knesset_data_url_or_path(parts_file_name.split('data/', 1)[-1]),
                                                      None, None, None, retry_num=1, num_retries=3, seconds_between_retries=2)
                 with temp_file() as filename:
                     with open(filename, "wb") as f:

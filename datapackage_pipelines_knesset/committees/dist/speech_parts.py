@@ -1,4 +1,5 @@
 from tabulator import Stream
+from datapackage_pipelines_knesset.common import get_knesset_data_url_or_path
 import os, requests, logging, re, json, csv
 
 
@@ -51,8 +52,8 @@ def get_speech_parts(meeting, use_data=True):
                 source = parts_path
                 source_type = 'filename'
         else:
-            source = "http://storage.googleapis.com/knesset-data-pipelines/data/" \
-                     "committees/meeting_protocols_parts/{}".format(meeting["parts_parsed_filename"])
+            source = get_knesset_data_url_or_path(
+                "committees/meeting_protocols_parts/{}".format(meeting["parts_parsed_filename"]))
             source_type = 'url'
         if source_type in ['filename', 'url'] and source:
             # logging.info('loading speach parts from {} source: {}'.format(source_type, source))

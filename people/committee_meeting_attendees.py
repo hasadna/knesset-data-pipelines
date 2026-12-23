@@ -1,4 +1,5 @@
 from datapackage_pipelines.wrapper import process
+from datapackage_pipelines_knesset.common import get_knesset_data_url_or_path
 import logging, requests, os
 from knesset_data.protocols.committee import CommitteeMeetingProtocol
 import hashlib, json
@@ -43,8 +44,8 @@ def process_row(row, row_index, spec, resource_index, parameters, stats):
                             with open(protocol_text_path) as f:
                                 text = f.read()
                     else:
-                        protocol_text_url = "https://storage.googleapis.com/knesset-data-pipelines/data/committees/" \
-                                            "meeting_protocols_text/{}".format(row["text_parsed_filename"])
+                        protocol_text_url = get_knesset_data_url_or_path(
+                            "committees/meeting_protocols_text/{}".format(row["text_parsed_filename"]))
                         res = requests.get(protocol_text_url)
                         if res.status_code == 200:
                             text = res.content.decode("utf-8")

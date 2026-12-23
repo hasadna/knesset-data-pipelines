@@ -255,14 +255,12 @@ kns_documentcommitteesession:
       type: text
 #      files-limit: 2
       download-from-path: ../data/committees/download_document_committee_session/
-      # download-from-remote-storage: https://storage.googleapis.com/knesset-data-pipelines/data/committees/download_document_committee_session/
       out-path: ../data/committees/meeting_protocols_text
   - run: parse_meeting_protocols
     parameters:
       type: parts
 #      files-limit: 2
       download-from-path: ../data/committees/download_document_committee_session/
-      # download-from-remote-storage: https://storage.googleapis.com/knesset-data-pipelines/data/committees/download_document_committee_session/
       out-path: ../data/committees/meeting_protocols_parts
   - run: knesset.dump_to_path
     parameters:
@@ -305,31 +303,11 @@ kns_documentcommitteesession:
 #  - run: knesset.dump_to_path
 #    parameters:
 #      out-path: ../data/committees/background_material_titles
-#      storage-url: http://storage.googleapis.com/knesset-data-pipelines/data/committees/background_material_titles
 #  - run: knesset.dump_to_sql
 #    parameters:
 #      tables:
 #        committees_document_background_material_titles:
 #          resource-name: document_background_material_titles
-
-
-sync-documents:
-  dependencies:
-#  - pipeline: ./committees/kns_documentcommitteesession
-  - datapackage: data/committees/kns_documentcommitteesession/datapackage.json
-  pipeline:
-  - run: knesset.sync
-    parameters:
-      source: "../data/committees/download_document_committee_session"
-      target: "gs://knesset-data-pipelines/data/committees/download_document_committee_session"
-  - run: knesset.sync
-    parameters:
-      source: "../data/committees/meeting_protocols_text"
-      target: "gs://knesset-data-pipelines/data/committees/meeting_protocols_text"
-  - run: knesset.sync
-    parameters:
-      source: "../data/committees/meeting_protocols_parts"
-      target: "gs://knesset-data-pipelines/data/committees/meeting_protocols_parts"
 
 
 kns_committeesession_dataservice:

@@ -1,4 +1,5 @@
 from datapackage_pipelines.wrapper import ingest, spew
+from datapackage_pipelines_knesset.common import get_knesset_data_url_or_path
 from datapackage_pipelines.utilities.resources import PROP_STREAMING
 import logging, requests, os
 from knesset_data.protocols.committee import CommitteeMeetingProtocol
@@ -196,8 +197,8 @@ def process_row(row, row_index, spec, resource_index, parameters, stats):
                         # else:
                         #     logging.warning('path does not exist: {}'.format(protocol_parts_path))
                     else:
-                        protocol_parts_url = "https://storage.googleapis.com/knesset-data-pipelines/data/committees/" \
-                                             "meeting_protocols_parts/{}".format(row["parts_parsed_filename"])
+                        protocol_parts_url = get_knesset_data_url_or_path(
+                            "committees/meeting_protocols_parts/{}".format(row["parts_parsed_filename"]))
                         # logging.info('loading from protocol parts url: {}'.format(protocol_parts_url))
                         protocol_parts = Flow(load(protocol_parts_url)).results()[0][0]
                     if len(protocol_parts) > 0:

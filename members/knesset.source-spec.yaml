@@ -234,7 +234,6 @@ mk_individual:
   - run: knesset.dump_to_path
     parameters:
       out-path: ../data/members/mk_individual
-      storage-url: http://storage.googleapis.com/knesset-data-pipelines/data/members/mk_individual
   - run: knesset.dump_to_sql
     parameters:
       tables:
@@ -276,16 +275,14 @@ presence:
       resource: kns_mksitecode
   - run: read_presence
     parameters:
-      # old presence data from oknesset
-      presence-oknesset-url: https://storage.googleapis.com/knesset-data-pipelines/data/members/presence/presence-oknesset.txt
-      # new presence data - continuously updated by presence container
-      # see https://github.com/OriHoch/knesset-data-k8s/tree/master/charts-external/pipelines/presence
-      # curl https://storage.googleapis.com/knesset-data-pipelines/data/members/presence/presence.txt > data/members/presence/presence.txt
+      # Historical Open Knesset records must precede the live feed.
+      presence-oknesset-path: ../data/members/presence/presence-oknesset.txt
+      presence-oknesset-url: https://production.oknesset.org/pipelines/data/members/presence/presence-oknesset.txt
+      # Presence records from https://github.com/OriHoch/knesset-data-k8s/tree/master/apps/pipelines/presence
       presence-path: ../data/members/presence/presence.txt
   - run: knesset.dump_to_path
     parameters:
       out-path: ../data/members/presence
-      storage-url: http://storage.googleapis.com/knesset-data-pipelines/data/members/presence
   - run: knesset.dump_to_sql
     parameters:
       tables:

@@ -155,7 +155,6 @@ view_vote_rslts_hdr_approved:
 #  - run: knesset.dump_to_path
 #    parameters:
 #      out-path: ../data/votes/view_vote_rslts_hdr_approved_extra
-#      storage-url: http://storage.googleapis.com/knesset-data-pipelines/data/votes/view_vote_rslts_hdr_approved_extra
 #  - run: knesset.dump_to_sql
 #    parameters:
 #      tables:
@@ -316,7 +315,6 @@ vote_rslts_kmmbr_shadow:
 #  - run: knesset.dump_to_path
 #    parameters:
 #      out-path: ../data/votes/vote_rslts_kmmbr_shadow_extra
-#      storage-url: http://storage.googleapis.com/knesset-data-pipelines/data/votes/vote_rslts_kmmbr_shadow_extra
 #  - run: knesset.dump_to_sql
 #    parameters:
 #      tables:
@@ -331,15 +329,15 @@ vote_rslts_kmmbr_shadow:
 #  pipeline:
 #  - run: load_resource
 #    parameters:
-#      url: https://storage.googleapis.com/knesset-data-pipelines/data/votes/vote_result_type/datapackage.json
+#      url: ../data/votes/vote_result_type/datapackage.json
 #      resource: vote_result_type
 #  - run: load_resource
 #    parameters:
-#      url: https://storage.googleapis.com/knesset-data-pipelines/data/votes/view_vote_rslts_hdr_approved/datapackage.json
+#      url: ../data/votes/view_vote_rslts_hdr_approved/datapackage.json
 #      resource: view_vote_rslts_hdr_approved
 #  - run: load_resource
 #    parameters:
-#      url: https://storage.googleapis.com/knesset-data-pipelines/data/votes/vote_rslts_kmmbr_shadow/datapackage.json
+#      url: ../data/votes/vote_rslts_kmmbr_shadow/datapackage.json
 #      resource: vote_rslts_kmmbr_shadow
 #
 #  - run: join
@@ -377,7 +375,7 @@ vote_rslts_kmmbr_shadow:
 
 #all:
 #  pipeline-type: all package
-#  base-url: https://storage.googleapis.com/knesset-data-pipelines/data/votes/
+#  base-path: data/votes/
 #  resources:
 #  - name: view_vote_rslts_hdr_approved
 #  - name: view_vote_mk_individual
